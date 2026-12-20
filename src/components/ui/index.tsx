@@ -104,21 +104,50 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
     return () => { document.body.style.overflow = '' }
   }, [open])
 
+  // スマホでキーボードが出ても入力欄が隠れないよう、
+  // モーダルを「キーボードを除いた見える範囲」に合わせる
+  const [viewport, setViewport] = React.useState<{ top: number; height: number } | null>(null)
+  React.useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null
+    if (!open || !vv) { setViewport(null); return }
+    const update = () => setViewport({ top: vv.offsetTop, height: vv.height })
+    update()
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+    }
+  }, [open])
+
+  // 入力欄にフォーカスしたら、見える位置までスクロール
+  function handleFocus(e: React.FocusEvent<HTMLDivElement>) {
+    const el = e.target
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
+      setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300)
+    }
+  }
+
   return (
     <div
       className={cn(
-        'fixed inset-0 z-50 flex items-end transition-opacity duration-200',
+        'fixed inset-x-0 z-50 flex items-end transition-opacity duration-200',
+        viewport ? '' : 'inset-y-0',
         open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
       )}
-      style={{ backgroundColor: open ? 'rgba(0,0,0,0.5)' : 'transparent' }}
+      style={{
+        backgroundColor: open ? 'rgba(0,0,0,0.5)' : 'transparent',
+        ...(viewport ? { top: viewport.top, height: viewport.height } : {}),
+      }}
       onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}
     >
       <div
         className={cn(
-          'w-full max-h-[90vh] overflow-y-auto bg-white rounded-t-[20px] transition-transform duration-300',
+          'w-full max-h-[90%] overflow-y-auto bg-white rounded-t-[20px] transition-transform duration-300',
           open ? 'translate-y-0' : 'translate-y-full',
         )}
         style={{ paddingBottom: 'calc(20px + var(--safe-bottom))' }}
+        onFocus={handleFocus}
       >
         {/* handle */}
         <div className="flex justify-center pt-3 pb-1">
