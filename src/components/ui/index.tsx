@@ -131,7 +131,7 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
   return (
     <div
       className={cn(
-        'fixed inset-x-0 z-50 flex items-end transition-opacity duration-200',
+        'fixed inset-x-0 z-[100] flex items-end transition-opacity duration-200',
         viewport ? '' : 'inset-y-0',
         open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
       )}
