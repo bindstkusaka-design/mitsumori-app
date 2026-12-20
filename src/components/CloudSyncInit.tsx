@@ -1,8 +1,9 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { useStore } from '@/lib/store'
+import { loadSnapshot, saveSnapshot, SNAPSHOT_KEYS, type Snapshot } from '@/lib/snapshot-cache'
 
 /**
  * アプリ起動時に Supabase からデータを読み込み、ストアに反映する。
@@ -16,13 +17,55 @@ export default function CloudSyncInit({ children }: { children: React.ReactNode 
   const isReception = pathname?.startsWith('/reception') ?? false
   const hydrate = useStore(s => s.hydrate)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const hasCache = useRef(false)
 
   useEffect(() => {
     if (isReception) return
+    let cancelled = false
+    let unsubscribe: (() => void) | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
     setStatus('loading')
-    hydrate()
-      .then(() => setStatus('ready'))
-      .catch(() => setStatus('error'))
+
+    // 変更があれば1秒後にキャッシュへ保存（最新状態を次回起動で即表示するため）
+    const startAutoSave = () => {
+      unsubscribe = useStore.subscribe(state => {
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          const snap = Object.fromEntries(SNAPSHOT_KEYS.map(k => [k, state[k]])) as Snapshot
+          saveSnapshot(snap)
+        }, 1000)
+      })
+    }
+
+    ;(async () => {
+      // 1) 前回のデータがあれば先に表示（待たせない）
+      const cached = await loadSnapshot()
+      if (cancelled) return
+      if (cached) {
+        useStore.setState(cached as Partial<ReturnType<typeof useStore.getState>>)
+        hasCache.current = true
+        setStatus('ready')
+      }
+      // 2) 裏で最新データを取得して差し替え
+      try {
+        await hydrate()
+        if (cancelled) return
+        setStatus('ready')
+        startAutoSave()
+        // 変更がなくても今回の取得結果をキャッシュへ保存
+        const s = useStore.getState()
+        saveSnapshot(Object.fromEntries(SNAPSHOT_KEYS.map(k => [k, s[k]])) as Snapshot)
+      } catch {
+        // キャッシュ表示中なら画面はそのまま（オフライン等）。キャッシュがなければエラー画面。
+        if (!cancelled && !hasCache.current) setStatus('error')
+      }
+    })()
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      unsubscribe?.()
+    }
   }, [hydrate, isReception])
 
   if (isReception) return <>{children}</>

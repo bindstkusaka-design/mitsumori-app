@@ -39,6 +39,20 @@ const DEFAULT_SETTINGS: Settings = {
   ],
 }
 
+// Supabase(PostgREST) は 1 回の取得が最大 1000 行までのため、
+// 超える場合に取りこぼさないよう range で分割して全件取得する。
+const PAGE_SIZE = 1000
+async function fetchAll(table: string): Promise<any[]> {
+  const rows: any[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from(table).select('*').order('id').range(from, from + PAGE_SIZE - 1)
+    if (error) throw new Error(error.message)
+    rows.push(...(data ?? []))
+    if (!data || data.length < PAGE_SIZE) return rows
+  }
+}
+
 // ── Store interface ────────────────────────────────────────────
 interface AppState {
   customers: Customer[]
@@ -118,30 +132,37 @@ export const useStore = create<AppStore>()(
     settings: DEFAULT_SETTINGS,
 
     async hydrate() {
-      const [customersRes, outsourcersRes, jobsRes, jobItemsRes, documentsRes, documentItemsRes, productsRes, settingsRes] =
+      const t0 = performance.now()
+      const timings: Record<string, string> = {}
+      // 各テーブルの所要時間と行数を計測する（ブラウザのコンソールで [hydrate] を確認）
+      const timed = async <T,>(label: string, p: Promise<T>, rows: (r: T) => number): Promise<T> => {
+        const r = await p
+        timings[label] = `${Math.round(performance.now() - t0)}ms / ${rows(r)}行`
+        return r
+      }
+      const [customers, outsourcers, jobs, jobItems, documents, documentItems, products, settingsRes] =
         await Promise.all([
-          supabase.from('customers').select('*'),
-          supabase.from('outsourcers').select('*'),
-          supabase.from('jobs').select('*'),
-          supabase.from('job_items').select('*'),
-          supabase.from('documents').select('*'),
-          supabase.from('document_items').select('*'),
-          supabase.from('products').select('*'),
+          timed('customers', fetchAll('customers'), r => r.length),
+          timed('outsourcers', fetchAll('outsourcers'), r => r.length),
+          timed('jobs', fetchAll('jobs'), r => r.length),
+          timed('job_items', fetchAll('job_items'), r => r.length),
+          timed('documents', fetchAll('documents'), r => r.length),
+          timed('document_items', fetchAll('document_items'), r => r.length),
+          timed('products', fetchAll('products'), r => r.length),
           supabase.from('company_settings').select('*').eq('id', COMPANY_SETTINGS_ID).maybeSingle(),
         ])
-      for (const res of [customersRes, outsourcersRes, jobsRes, jobItemsRes, documentsRes, documentItemsRes, productsRes, settingsRes]) {
-        if (res.error) throw new Error(res.error.message)
-      }
+      if (settingsRes.error) throw new Error(settingsRes.error.message)
       set({
-        customers: (customersRes.data ?? []).map(mapCustomer),
-        outsourcers: (outsourcersRes.data ?? []).map(mapOutsourcer),
-        jobs: (jobsRes.data ?? []).map(mapJob),
-        jobItems: (jobItemsRes.data ?? []).map(mapJobItem),
-        documents: (documentsRes.data ?? []).map(mapDocument),
-        documentItems: (documentItemsRes.data ?? []).map(mapDocumentItem),
-        products: (productsRes.data ?? []).map(mapProduct),
+        customers: customers.map(mapCustomer),
+        outsourcers: outsourcers.map(mapOutsourcer),
+        jobs: jobs.map(mapJob),
+        jobItems: jobItems.map(mapJobItem),
+        documents: documents.map(mapDocument),
+        documentItems: documentItems.map(mapDocumentItem),
+        products: products.map(mapProduct),
         settings: settingsRes.data ? mapSettings(settingsRes.data) : DEFAULT_SETTINGS,
       })
+      console.info(`[hydrate] 合計 ${Math.round(performance.now() - t0)}ms`, timings)
     },
 
     // ── Customers ──────────────────────────────────────────
