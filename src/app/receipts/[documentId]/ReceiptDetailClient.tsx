@@ -239,7 +239,7 @@ export default function ReceiptDetailClient({ documentId }: { documentId: string
                           </div>
                         )}
                       </div>
-                      <div style={{ width: '43%', display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', gap: 8, overflow: 'hidden', paddingLeft: 12 }}>
+                      <div style={{ width: '43%', display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', gap: 8, paddingLeft: 12 }}>
                         <div style={{ fontSize: 10, lineHeight: 1.6, color: '#555', flex: '1 1 auto', minWidth: 0, wordBreak: 'break-word' }}>
                           {p.companyName
                             ? <div style={{ fontWeight: 600, color: '#111' }}>{p.companyName}</div>

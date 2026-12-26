@@ -253,7 +253,7 @@ export default function InvoiceDetailClient({ documentId }: { documentId: string
                           <span style={{ flex: 1, textAlign: 'right', fontWeight: 700, fontSize: 14 }}>{fmtYen(discountedTotal)}</span>
                         </div>
                       </div>
-                      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'flex-start', gap: 8, overflow: 'hidden' }}>
+                      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                         <div style={{ fontSize: 10, lineHeight: 1.6, color: '#555', minWidth: 0, wordBreak: 'break-word' }}>
                           {p.companyName
                             ? <div style={{ fontWeight: 600, color: '#111' }}>{p.companyName}</div>
